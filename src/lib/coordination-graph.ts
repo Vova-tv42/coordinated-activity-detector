@@ -1,9 +1,14 @@
+import { schemeTableau10 } from 'd3-scale-chromatic';
 import type { SourceLiveData } from '@/db/snapshots';
+
+// The last Tableau colour is grey, it would look like a participant outside any group
+const GROUP_COLORS = schemeTableau10.slice(0, -1);
 
 export type CoordinationGraphNode = {
   id: string;
   name: string;
-  group: number;
+  // null for a participant outside the current groups
+  color: string | null;
 };
 
 export type CoordinationGraphLink = {
@@ -12,23 +17,64 @@ export type CoordinationGraphLink = {
   value: number;
 };
 
+export type CoordinationGraphLegendItem = {
+  findingId: number;
+  color: string;
+  memberNames: string[];
+  score: number;
+};
+
 export type CoordinationGraphData = {
   nodes: CoordinationGraphNode[];
   links: CoordinationGraphLink[];
+  legend: CoordinationGraphLegendItem[];
 };
 
-const NO_GROUP = 0;
+function findFreeColorIndex(preferredIndex: number, usedIndexes: Set<number>) {
+  for (let shift = 0; shift < GROUP_COLORS.length; shift += 1) {
+    const colorIndex = (preferredIndex + shift) % GROUP_COLORS.length;
+    if (!usedIndexes.has(colorIndex)) {
+      return colorIndex;
+    }
+  }
+  return preferredIndex;
+}
+
+// A finding keeps its id while the group keeps its members, so the group keeps its colour between analyses
+export function assignGroupColors(groups: SourceLiveData['groups']) {
+  const colorByFindingId = new Map<number, string>();
+  const usedColorIndexes = new Set<number>();
+  const groupsByFindingId = [...groups].sort(
+    (groupA, groupB) => groupA.findingId - groupB.findingId,
+  );
+
+  for (const group of groupsByFindingId) {
+    const colorIndex = findFreeColorIndex(group.findingId % GROUP_COLORS.length, usedColorIndexes);
+    usedColorIndexes.add(colorIndex);
+    colorByFindingId.set(group.findingId, GROUP_COLORS[colorIndex]);
+  }
+  return colorByFindingId;
+}
 
 export function buildCoordinationGraph(
   groups: SourceLiveData['groups'],
   pairs: SourceLiveData['pairs'],
   edgeThreshold: number,
 ): CoordinationGraphData {
-  const groupByParticipantId = new Map<number, number>();
+  const colorByFindingId = assignGroupColors(groups);
+  const colorByParticipantId = new Map<number, string>();
+  const legend: CoordinationGraphLegendItem[] = [];
   for (const group of groups) {
+    const color = colorByFindingId.get(group.findingId) ?? GROUP_COLORS[0];
     for (const memberId of group.memberIds) {
-      groupByParticipantId.set(memberId, group.id);
+      colorByParticipantId.set(memberId, color);
     }
+    legend.push({
+      findingId: group.findingId,
+      color,
+      memberNames: group.memberNames,
+      score: group.score,
+    });
   }
 
   // Nodes are keyed by participant id, because different people in a chat can share a name
@@ -39,7 +85,7 @@ export function buildCoordinationGraph(
     nodesByParticipantId.set(participantId, {
       id: String(participantId),
       name,
-      group: groupByParticipantId.get(participantId) ?? NO_GROUP,
+      color: colorByParticipantId.get(participantId) ?? null,
     });
   }
 
@@ -58,5 +104,5 @@ export function buildCoordinationGraph(
     });
   }
 
-  return { nodes: [...nodesByParticipantId.values()], links };
+  return { nodes: [...nodesByParticipantId.values()], links, legend };
 }

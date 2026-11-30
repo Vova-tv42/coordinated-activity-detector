@@ -58,6 +58,19 @@ describe('SourceLiveView', () => {
     expect(html).toContain('Завантаження графа...');
   });
 
+  it('показує під графом легенду з кольором, складом і скором групи', () => {
+    const html = renderToString(<SourceLiveView initialData={sourceWithGroup} timeline={[]} />);
+    // React separates neighbouring text parts with empty comments in server HTML
+    const legendHtml = html
+      .slice(html.indexOf('Граф координації'), html.indexOf('Журнал знахідок'))
+      .replaceAll('<!-- -->', '');
+
+    expect(legendHtml).toContain('Колір вершини відповідає групі з легенди');
+    expect(legendHtml).toMatch(/background-color:#[0-9a-f]{6}/);
+    expect(legendHtml).toContain('Олександр, Олександр');
+    expect(legendHtml).toContain('Скор: 0.80');
+  });
+
   it('показує таймлайн координації, коли для джерела є результати вікон', () => {
     const html = renderToString(
       <SourceLiveView initialData={sourceWithGroup} timeline={uploadTimeline} />,

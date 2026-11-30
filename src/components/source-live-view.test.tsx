@@ -21,6 +21,22 @@ const sourceWithGroup: SourceLiveData = {
     },
   ],
   recentMessages: [],
+  findings: [
+    {
+      id: 1,
+      detectedAt: '2026-11-25T12:10:00.000Z',
+      score: 0.8,
+      currentGroupId: 1,
+      memberNames: ['Олександр', 'Олександр'],
+    },
+    {
+      id: 2,
+      detectedAt: '2026-11-25T11:40:00.000Z',
+      score: 0.7,
+      currentGroupId: null,
+      memberNames: ['Марія', 'Олександр'],
+    },
+  ],
 };
 
 const uploadTimeline: CoordinationTimelinePoint[] = [
@@ -52,5 +68,22 @@ describe('SourceLiveView', () => {
     const html = renderToString(<SourceLiveView initialData={sourceWithGroup} timeline={[]} />);
 
     expect(html).not.toContain('Таймлайн координації');
+  });
+
+  it('показує журнал знахідок з поточними і минулими групами', () => {
+    const html = renderToString(<SourceLiveView initialData={sourceWithGroup} timeline={[]} />);
+
+    expect(html).toContain('Журнал знахідок');
+    expect(html).toContain('Марія, Олександр');
+    expect(html).toContain('Була раніше');
+    expect(html).toContain('href="/sources/4/evidence/1"');
+  });
+
+  it('пише, що знахідок немає, для джерела без них', () => {
+    const html = renderToString(
+      <SourceLiveView initialData={{ ...sourceWithGroup, findings: [] }} timeline={[]} />,
+    );
+
+    expect(html).toContain('Знахідок ще немає.');
   });
 });

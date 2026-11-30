@@ -18,9 +18,11 @@ import {
 import {
   analyzeSource,
   findLatestSnapshot,
+  listFindings,
   listSnapshotGroups,
   listSnapshotPairs,
   loadGroupEvidence,
+  loadSourceLiveData,
 } from '@/db/snapshots';
 import {
   analyzeCoordinationFromMessages,
@@ -431,6 +433,80 @@ describe('analyzeSource', () => {
       const groupEvidence = loadGroupEvidence(database, sourceId, group.id);
 
       expect(groupEvidence?.evidencePairs).toEqual([]);
+    });
+  });
+
+  describe('журнал знахідок', () => {
+    function addBot4ToFarm() {
+      const copiedPosts = copyPasteFarm.messages.filter(
+        (message) => message.participantId === 'bot1',
+      );
+      saveMessages(
+        copiedPosts.map((message) => ({
+          ...message,
+          participantId: 'bot4',
+          sentAt: new Date(new Date(message.sentAt).getTime() + 1000),
+        })),
+      );
+    }
+
+    it('порожній, поки нічого не знайдено', () => {
+      expect(listFindings(database, sourceId)).toEqual([]);
+    });
+
+    it('показує всі знахідки від найновішої, старий склад групи позначено як минулий', () => {
+      saveMessages(copyPasteFarm.messages);
+      analyzeSource(database, sourceId, WINDOW_END);
+      addBot4ToFarm();
+      analyzeSource(database, sourceId, at(30, 5));
+
+      const [latestGroup] = listSnapshotGroups(
+        database,
+        findLatestSnapshot(database, sourceId)?.id ?? 0,
+      );
+      expect(listFindings(database, sourceId)).toEqual([
+        {
+          id: expect.any(Number),
+          detectedAt: at(30, 5),
+          score: expect.any(Number),
+          currentGroupId: latestGroup.id,
+          memberNames: ['bot1', 'bot2', 'bot3', 'bot4'],
+        },
+        {
+          id: expect.any(Number),
+          detectedAt: WINDOW_END,
+          score: expect.any(Number),
+          currentGroupId: null,
+          memberNames: ['bot1', 'bot2', 'bot3'],
+        },
+      ]);
+    });
+
+    it('зберігає знахідку, коли група вже вийшла з вікна аналізу', () => {
+      saveMessages(copyPasteFarm.messages);
+      analyzeSource(database, sourceId, WINDOW_END);
+
+      analyzeSource(database, sourceId, at(240));
+
+      expect(listSnapshotGroups(database, findLatestSnapshot(database, sourceId)?.id ?? 0)).toEqual(
+        [],
+      );
+      expect(listFindings(database, sourceId)).toEqual([
+        expect.objectContaining({
+          currentGroupId: null,
+          memberNames: ['bot1', 'bot2', 'bot3'],
+        }),
+      ]);
+    });
+
+    it('передається сторінці разом з іншими даними, час у форматі ISO', () => {
+      saveMessages(copyPasteFarm.messages);
+      analyzeSource(database, sourceId, WINDOW_END);
+
+      const liveData = loadSourceLiveData(database, sourceId);
+
+      expect(liveData?.findings).toHaveLength(1);
+      expect(liveData?.findings[0].detectedAt).toBe(WINDOW_END.toISOString());
     });
   });
 });

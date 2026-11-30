@@ -28,12 +28,12 @@ INSERT INTO `pair_signals` (`id`, `snapshot_id`, `participant_a_id`, `participan
   (1, 1, 1, 2, 'text', 1),
   (2, 1, 1, 2, 'coactivity', 1);
 
-INSERT INTO `evidence` (`id`, `pair_signal_id`, `message_a_id`, `message_b_id`) VALUES (1, 1, 1, 2);
-
 INSERT INTO `findings` (`id`, `source_id`, `detected_at`, `group_key`, `score`, `snapshot_group_id`) VALUES
   (1, 1, 1757505915000, '1:2', 0.8, 1);
 
 INSERT INTO `finding_members` (`finding_id`, `participant_id`) VALUES (1, 1), (1, 2);
+
+INSERT INTO `evidence` (`id`, `finding_id`, `message_a_id`, `message_b_id`) VALUES (1, 1, 1, 2);
 
 INSERT INTO `window_metrics` (`id`, `source_id`, `window_start`, `window_end`, `max_score`, `group_count`, `flagged_participants`) VALUES
   (1, 1, 1757503800000, 1757505900000, 0.8, 1, 2);

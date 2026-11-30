@@ -130,19 +130,6 @@ export const pairSignals = sqliteTable(
   (table) => [index('pair_signals_snapshot_id_idx').on(table.snapshotId)],
 );
 
-export const evidence = sqliteTable('evidence', {
-  id: integer().primaryKey({ autoIncrement: true }),
-  pairSignalId: integer()
-    .notNull()
-    .references(() => pairSignals.id, { onDelete: 'cascade' }),
-  messageAId: integer()
-    .notNull()
-    .references(() => messages.id, { onDelete: 'cascade' }),
-  messageBId: integer()
-    .notNull()
-    .references(() => messages.id, { onDelete: 'cascade' }),
-});
-
 export const findings = sqliteTable(
   'findings',
   {
@@ -170,6 +157,30 @@ export const findingMembers = sqliteTable(
       .references(() => participants.id, { onDelete: 'cascade' }),
   },
   (table) => [primaryKey({ columns: [table.findingId, table.participantId] })],
+);
+
+// Evidence belongs to the finding, so it outlives the snapshot that found it
+export const evidence = sqliteTable(
+  'evidence',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    findingId: integer()
+      .notNull()
+      .references(() => findings.id, { onDelete: 'cascade' }),
+    messageAId: integer()
+      .notNull()
+      .references(() => messages.id, { onDelete: 'cascade' }),
+    messageBId: integer()
+      .notNull()
+      .references(() => messages.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    unique('evidence_finding_id_message_a_id_message_b_id_unique').on(
+      table.findingId,
+      table.messageAId,
+      table.messageBId,
+    ),
+  ],
 );
 
 export const windowMetrics = sqliteTable(

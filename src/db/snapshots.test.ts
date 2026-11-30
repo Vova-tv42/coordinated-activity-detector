@@ -417,21 +417,35 @@ describe('analyzeSource', () => {
       expect(groupEvidence?.evidencePairs.length).toBeGreaterThan(0);
     });
 
-    it('відкриває групу, якої вже немає в останньому аналізі, без доказів', () => {
+    it('відкриває групу, якої вже немає в останньому аналізі, разом з її доказами', () => {
       const snapshot = analyzeFarm();
       const [group] = listSnapshotGroups(database, snapshot.id);
+      const evidenceBeforeGroupLeft = loadFindingEvidence(database, sourceId, group.findingId);
 
       analyzeSource(database, sourceId, at(240));
 
-      expect(loadFindingEvidence(database, sourceId, group.findingId)).toMatchObject({
+      const pastGroupEvidence = loadFindingEvidence(database, sourceId, group.findingId);
+      expect(pastGroupEvidence).toMatchObject({
         finding: {
           id: group.findingId,
           score: group.score,
           latestAnalysisAt: null,
           memberNames: ['bot1', 'bot2', 'bot3'],
         },
-        evidencePairs: [],
       });
+      expect(pastGroupEvidence?.evidencePairs.length).toBeGreaterThan(0);
+      expect(pastGroupEvidence?.evidencePairs).toEqual(evidenceBeforeGroupLeft?.evidencePairs);
+    });
+
+    it('не дублює докази, коли повторний аналіз знаходить ті самі пари повідомлень', () => {
+      const snapshot = analyzeFarm();
+      const [group] = listSnapshotGroups(database, snapshot.id);
+      const firstEvidence = loadFindingEvidence(database, sourceId, group.findingId);
+
+      analyzeSource(database, sourceId, at(30, 5));
+
+      const repeatedEvidence = loadFindingEvidence(database, sourceId, group.findingId);
+      expect(repeatedEvidence?.evidencePairs).toEqual(firstEvidence?.evidencePairs);
     });
 
     it('повертає null, якщо група не існує або належить іншому джерелу', () => {

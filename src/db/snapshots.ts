@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNotNull, lte } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { AppDatabase } from '@/db/connection';
 import { findSourceProfile } from '@/db/profiles';
@@ -113,25 +113,19 @@ export function analyzeSource(database: AppDatabase, sourceId: number, windowEnd
       .returning({ id: snapshots.id })
       .get();
 
-    const textSignalIdsByPairKey = new Map<string, number>();
     for (const pair of analysis.retainedPairs) {
-      for (const signalKind of SIGNAL_KINDS) {
-        const pairSignal = transaction
-          .insert(pairSignals)
-          .values({
+      transaction
+        .insert(pairSignals)
+        .values(
+          SIGNAL_KINDS.map((signalKind) => ({
             snapshotId: snapshot.id,
             participantAId: Number(pair.participantAId),
             participantBId: Number(pair.participantBId),
             signalKind,
             value: pair.signals[signalKind].value,
-          })
-          .returning({ id: pairSignals.id })
-          .get();
-        if (signalKind === 'text') {
-          const pairKey = createGroupKey([pair.participantAId, pair.participantBId]);
-          textSignalIdsByPairKey.set(pairKey, pairSignal.id);
-        }
-      }
+          })),
+        )
+        .run();
     }
 
     for (const group of analysis.groups) {
@@ -148,51 +142,52 @@ export function analyzeSource(database: AppDatabase, sourceId: number, windowEnd
         )
         .run();
 
+      const existingFindingId = findingIdsByGroupKey.get(group.groupKey);
+      // A group key lists all members, so a new key means a new group or a changed composition
+      const findingId =
+        existingFindingId ??
+        transaction
+          .insert(findings)
+          .values({
+            sourceId,
+            detectedAt: windowEnd,
+            groupKey: group.groupKey,
+            score: group.score,
+            snapshotGroupId: snapshotGroup.id,
+          })
+          .returning({ id: findings.id })
+          .get().id;
+      if (existingFindingId === undefined) {
+        transaction
+          .insert(findingMembers)
+          .values(memberIds.map((participantId) => ({ findingId, participantId })))
+          .run();
+      } else {
+        transaction
+          .update(findings)
+          .set({ snapshotGroupId: snapshotGroup.id })
+          .where(eq(findings.id, findingId))
+          .run();
+      }
+
       for (const edge of group.edges) {
-        const pairKey = createGroupKey([edge.participantAId, edge.participantBId]);
-        const textSignalId = textSignalIdsByPairKey.get(pairKey);
-        const hasTextEvidence = textSignalId !== undefined && edge.signals.text.evidence.length > 0;
-        if (!hasTextEvidence) {
+        const textEvidence = edge.signals.text.evidence;
+        if (textEvidence.length === 0) {
           continue;
         }
+        // A repeated analysis finds the same message pairs again, the finding keeps one copy of each
         transaction
           .insert(evidence)
           .values(
-            edge.signals.text.evidence.map((pairEvidence) => ({
-              pairSignalId: textSignalId,
+            textEvidence.map((pairEvidence) => ({
+              findingId,
               messageAId: pairEvidence.messageA.id,
               messageBId: pairEvidence.messageB.id,
             })),
           )
+          .onConflictDoNothing()
           .run();
       }
-
-      const existingFindingId = findingIdsByGroupKey.get(group.groupKey);
-      if (existingFindingId !== undefined) {
-        transaction
-          .update(findings)
-          .set({ snapshotGroupId: snapshotGroup.id })
-          .where(eq(findings.id, existingFindingId))
-          .run();
-        continue;
-      }
-
-      // A group key lists all members, so a new key means a new group or a changed composition
-      const finding = transaction
-        .insert(findings)
-        .values({
-          sourceId,
-          detectedAt: windowEnd,
-          groupKey: group.groupKey,
-          score: group.score,
-          snapshotGroupId: snapshotGroup.id,
-        })
-        .returning({ id: findings.id })
-        .get();
-      transaction
-        .insert(findingMembers)
-        .values(memberIds.map((participantId) => ({ findingId: finding.id, participantId })))
-        .run();
     }
   });
 
@@ -423,11 +418,7 @@ export type FindingEvidenceData = {
   evidencePairs: EvidencePair[];
 };
 
-function listGroupEvidencePairs(
-  database: AppDatabase,
-  snapshotId: number,
-  memberIds: number[],
-): EvidencePair[] {
+function listFindingEvidencePairs(database: AppDatabase, findingId: number): EvidencePair[] {
   const messageA = alias(messages, 'message_a');
   const messageB = alias(messages, 'message_b');
   const participantA = alias(participants, 'participant_a');
@@ -446,18 +437,11 @@ function listGroupEvidencePairs(
       messageBText: messageB.text,
     })
     .from(evidence)
-    .innerJoin(pairSignals, eq(pairSignals.id, evidence.pairSignalId))
     .innerJoin(messageA, eq(messageA.id, evidence.messageAId))
     .innerJoin(participantA, eq(participantA.id, messageA.participantId))
     .innerJoin(messageB, eq(messageB.id, evidence.messageBId))
     .innerJoin(participantB, eq(participantB.id, messageB.participantId))
-    .where(
-      and(
-        eq(pairSignals.snapshotId, snapshotId),
-        inArray(pairSignals.participantAId, memberIds),
-        inArray(pairSignals.participantBId, memberIds),
-      ),
-    )
+    .where(eq(evidence.findingId, findingId))
     .orderBy(asc(messageA.sentAt), asc(messageB.sentAt), asc(evidence.id))
     .all();
 
@@ -490,7 +474,6 @@ export function loadFindingEvidence(
       detectedAt: findings.detectedAt,
       detectedScore: findings.score,
       currentScore: snapshotGroups.score,
-      snapshotId: snapshots.id,
       latestAnalysisAt: snapshots.computedAt,
       sourceId: sources.id,
       sourceTitle: sources.title,
@@ -508,19 +491,12 @@ export function loadFindingEvidence(
   }
 
   const memberRows = database
-    .select({
-      participantId: participants.id,
-      displayName: participants.displayName,
-    })
+    .select({ displayName: participants.displayName })
     .from(findingMembers)
     .innerJoin(participants, eq(participants.id, findingMembers.participantId))
     .where(eq(findingMembers.findingId, findingId))
     .orderBy(asc(participants.displayName))
     .all();
-
-  const memberIds = memberRows.map((member) => member.participantId);
-  const { snapshotId } = findingRow;
-  const canHaveEvidence = snapshotId !== null && memberIds.length > 0;
 
   return {
     source: {
@@ -535,6 +511,6 @@ export function loadFindingEvidence(
       latestAnalysisAt: findingRow.latestAnalysisAt?.toISOString() ?? null,
       memberNames: memberRows.map((member) => member.displayName),
     },
-    evidencePairs: canHaveEvidence ? listGroupEvidencePairs(database, snapshotId, memberIds) : [],
+    evidencePairs: listFindingEvidencePairs(database, findingId),
   };
 }

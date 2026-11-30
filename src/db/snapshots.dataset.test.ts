@@ -19,9 +19,9 @@ const SNAPSHOT_TABLES = [
   'snapshot_groups',
   'group_members',
   'pair_signals',
-  'evidence',
   'findings',
   'finding_members',
+  'evidence',
 ];
 
 describe('аналіз джерела на наборах даних', () => {

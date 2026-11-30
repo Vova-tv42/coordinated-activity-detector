@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateJaccardSimilarity } from './jaccard';
+import { calculateDiceSimilarity, calculateJaccardSimilarity } from './jaccard';
 
 describe('calculateJaccardSimilarity', () => {
   it('повертає 1 для однакових множин', () => {
@@ -48,5 +48,33 @@ describe('calculateJaccardSimilarity', () => {
 
     expect([...setA]).toEqual(['a', 'b']);
     expect([...setB]).toEqual(['b', 'c']);
+  });
+});
+
+describe('calculateDiceSimilarity', () => {
+  it('повертає 1 для однакових множин і 0 для множин без спільних елементів', () => {
+    expect(calculateDiceSimilarity(new Set(['a', 'b']), new Set(['b', 'a']))).toBe(1);
+    expect(calculateDiceSimilarity(new Set(['a', 'b']), new Set(['c', 'd']))).toBe(0);
+  });
+
+  it('ділить подвоєний перетин на суму розмірів множин', () => {
+    // Intersection {b, c} = 2, sizes 3 + 3, so 2 * 2 / 6
+    expect(calculateDiceSimilarity(new Set(['a', 'b', 'c']), new Set(['b', 'c', 'd']))).toBeCloseTo(
+      2 / 3,
+    );
+  });
+
+  it('оцінює частковий збіг вище за коефіцієнт Жаккара', () => {
+    const setA = new Set(['a', 'b', 'c']);
+    const setB = new Set(['b', 'c', 'd']);
+
+    expect(calculateDiceSimilarity(setA, setB)).toBeGreaterThan(
+      calculateJaccardSimilarity(setA, setB),
+    );
+  });
+
+  it('повертає 0, якщо хоча б одна множина порожня', () => {
+    expect(calculateDiceSimilarity(new Set<string>(), new Set(['a']))).toBe(0);
+    expect(calculateDiceSimilarity(new Set<string>(), new Set<string>())).toBe(0);
   });
 });

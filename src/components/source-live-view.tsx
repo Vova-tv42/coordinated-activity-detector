@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { CoordinationGraph } from '@/components/coordination-graph';
+import { CoordinationGraph, CoordinationGraphLegend } from '@/components/coordination-graph';
 import {
   CoordinationTimeline,
   type CoordinationTimelinePoint,
@@ -153,13 +153,16 @@ export function SourceLiveView({ initialData, timeline }: SourceLiveViewProps) {
         <CardHeader>
           <CardTitle>Граф координації</CardTitle>
           <CardDescription>
-            Вузли розфарбовані за групами, ширина ребра відповідає скору пари від{' '}
+            Колір вершини відповідає групі з легенди під графом, ширина ребра - скору пари від{' '}
             {formatScore(thresholds.edgeThreshold)}.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-4">
           {hasGraphLinks ? (
-            <CoordinationGraph graphData={graphData} />
+            <>
+              <CoordinationGraph graphData={graphData} />
+              <CoordinationGraphLegend items={graphData.legend} />
+            </>
           ) : (
             <p className="text-muted-foreground">Зв&apos;язків для побудови графа немає.</p>
           )}

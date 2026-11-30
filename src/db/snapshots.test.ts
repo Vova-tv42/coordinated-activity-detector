@@ -21,7 +21,7 @@ import {
   listFindings,
   listSnapshotGroups,
   listSnapshotPairs,
-  loadGroupEvidence,
+  loadFindingEvidence,
   loadSourceLiveData,
 } from '@/db/snapshots';
 import {
@@ -330,6 +330,7 @@ describe('analyzeSource', () => {
       expect(listSnapshotGroups(database, snapshot.id)).toEqual([
         {
           id: expect.any(Number),
+          findingId: expect.any(Number),
           score: expect.any(Number),
           memberIds: [expect.any(Number), expect.any(Number), expect.any(Number)],
           memberNames: ['bot1', 'bot2', 'bot3'],
@@ -371,14 +372,15 @@ describe('analyzeSource', () => {
       const snapshot = analyzeFarm();
       const [group] = listSnapshotGroups(database, snapshot.id);
 
-      const groupEvidence = loadGroupEvidence(database, sourceId, group.id);
+      const groupEvidence = loadFindingEvidence(database, sourceId, group.findingId);
 
       expect(groupEvidence).toMatchObject({
         source: { id: sourceId, title: 'Тестова група', kind: 'telegram' },
-        group: {
-          id: group.id,
+        finding: {
+          id: group.findingId,
+          detectedAt: WINDOW_END.toISOString(),
           score: group.score,
-          computedAt: snapshot.computedAt.toISOString(),
+          latestAnalysisAt: snapshot.computedAt.toISOString(),
           memberNames: ['bot1', 'bot2', 'bot3'],
         },
       });
@@ -400,6 +402,38 @@ describe('analyzeSource', () => {
       });
     });
 
+    it('відкриває ту саму групу за тим самим посиланням після нового аналізу', () => {
+      const firstSnapshot = analyzeFarm();
+      const [firstGroup] = listSnapshotGroups(database, firstSnapshot.id);
+
+      analyzeSource(database, sourceId, at(30, 5));
+      const latestSnapshot = findLatestSnapshot(database, sourceId);
+      const [latestGroup] = listSnapshotGroups(database, latestSnapshot?.id ?? 0);
+
+      expect(latestGroup.id).not.toBe(firstGroup.id);
+      expect(latestGroup.findingId).toBe(firstGroup.findingId);
+      const groupEvidence = loadFindingEvidence(database, sourceId, firstGroup.findingId);
+      expect(groupEvidence?.finding.latestAnalysisAt).toBe(at(30, 5).toISOString());
+      expect(groupEvidence?.evidencePairs.length).toBeGreaterThan(0);
+    });
+
+    it('відкриває групу, якої вже немає в останньому аналізі, без доказів', () => {
+      const snapshot = analyzeFarm();
+      const [group] = listSnapshotGroups(database, snapshot.id);
+
+      analyzeSource(database, sourceId, at(240));
+
+      expect(loadFindingEvidence(database, sourceId, group.findingId)).toMatchObject({
+        finding: {
+          id: group.findingId,
+          score: group.score,
+          latestAnalysisAt: null,
+          memberNames: ['bot1', 'bot2', 'bot3'],
+        },
+        evidencePairs: [],
+      });
+    });
+
     it('повертає null, якщо група не існує або належить іншому джерелу', () => {
       const snapshot = analyzeFarm();
       const [group] = listSnapshotGroups(database, snapshot.id);
@@ -409,8 +443,8 @@ describe('analyzeSource', () => {
         .returning()
         .get().id;
 
-      expect(loadGroupEvidence(database, sourceId, 999)).toBeNull();
-      expect(loadGroupEvidence(database, otherSourceId, group.id)).toBeNull();
+      expect(loadFindingEvidence(database, sourceId, 999)).toBeNull();
+      expect(loadFindingEvidence(database, otherSourceId, group.findingId)).toBeNull();
     });
 
     it('повертає порожній список пар для групи без текстових доказів', () => {
@@ -430,7 +464,7 @@ describe('analyzeSource', () => {
       }
       const [group] = listSnapshotGroups(database, snapshot.id);
 
-      const groupEvidence = loadGroupEvidence(database, sourceId, group.id);
+      const groupEvidence = loadFindingEvidence(database, sourceId, group.findingId);
 
       expect(groupEvidence?.evidencePairs).toEqual([]);
     });
@@ -460,23 +494,19 @@ describe('analyzeSource', () => {
       addBot4ToFarm();
       analyzeSource(database, sourceId, at(30, 5));
 
-      const [latestGroup] = listSnapshotGroups(
-        database,
-        findLatestSnapshot(database, sourceId)?.id ?? 0,
-      );
       expect(listFindings(database, sourceId)).toEqual([
         {
           id: expect.any(Number),
           detectedAt: at(30, 5),
           score: expect.any(Number),
-          currentGroupId: latestGroup.id,
+          isCurrent: true,
           memberNames: ['bot1', 'bot2', 'bot3', 'bot4'],
         },
         {
           id: expect.any(Number),
           detectedAt: WINDOW_END,
           score: expect.any(Number),
-          currentGroupId: null,
+          isCurrent: false,
           memberNames: ['bot1', 'bot2', 'bot3'],
         },
       ]);
@@ -493,7 +523,7 @@ describe('analyzeSource', () => {
       );
       expect(listFindings(database, sourceId)).toEqual([
         expect.objectContaining({
-          currentGroupId: null,
+          isCurrent: false,
           memberNames: ['bot1', 'bot2', 'bot3'],
         }),
       ]);

@@ -30,17 +30,17 @@ type SignalKind = (typeof SIGNAL_KINDS)[number];
 
 type SnapshotGroupView = {
   id: number;
+  findingId: number;
   score: number;
   memberIds: number[];
   memberNames: string[];
 };
 
-// currentGroupId is null once the group is no longer in the latest snapshot
 type FindingView = {
   id: number;
   detectedAt: Date;
   score: number;
-  currentGroupId: number | null;
+  isCurrent: boolean;
   memberNames: string[];
 };
 
@@ -217,11 +217,13 @@ export function listSnapshotGroups(database: AppDatabase, snapshotId: number) {
   const memberRows = database
     .select({
       groupId: snapshotGroups.id,
+      findingId: findings.id,
       score: snapshotGroups.score,
       memberId: participants.id,
       memberName: participants.displayName,
     })
     .from(snapshotGroups)
+    .innerJoin(findings, eq(findings.snapshotGroupId, snapshotGroups.id))
     .innerJoin(groupMembers, eq(groupMembers.snapshotGroupId, snapshotGroups.id))
     .innerJoin(participants, eq(participants.id, groupMembers.participantId))
     .where(eq(snapshotGroups.snapshotId, snapshotId))
@@ -232,6 +234,7 @@ export function listSnapshotGroups(database: AppDatabase, snapshotId: number) {
   for (const row of memberRows) {
     const group = groupsById.get(row.groupId) ?? {
       id: row.groupId,
+      findingId: row.findingId,
       score: row.score,
       memberIds: [],
       memberNames: [],
@@ -318,7 +321,7 @@ export function listFindings(database: AppDatabase, sourceId: number) {
       id: row.id,
       detectedAt: row.detectedAt,
       score: row.score,
-      currentGroupId: row.currentGroupId,
+      isCurrent: row.currentGroupId !== null,
       memberNames: [],
     };
     finding.memberNames.push(row.memberName);
@@ -390,56 +393,117 @@ export function loadSourceLiveData(database: AppDatabase, sourceId: number): Sou
   };
 }
 
-export type GroupEvidenceMessage = {
+export type EvidenceMessage = {
   id: number;
   authorName: string;
   sentAt: string;
   text: string;
 };
 
-export type GroupEvidencePair = {
+type EvidencePair = {
   id: number;
-  messageA: GroupEvidenceMessage;
-  messageB: GroupEvidenceMessage;
+  messageA: EvidenceMessage;
+  messageB: EvidenceMessage;
 };
 
-export type GroupEvidenceData = {
+// latestAnalysisAt is null when the group is no longer in the latest snapshot
+export type FindingEvidenceData = {
   source: {
     id: number;
     title: string;
     kind: 'telegram' | 'upload';
   };
-  group: {
+  finding: {
     id: number;
+    detectedAt: string;
     score: number;
-    computedAt: string;
+    latestAnalysisAt: string | null;
     memberNames: string[];
   };
-  evidencePairs: GroupEvidencePair[];
+  evidencePairs: EvidencePair[];
 };
 
-export function loadGroupEvidence(
+function listGroupEvidencePairs(
+  database: AppDatabase,
+  snapshotId: number,
+  memberIds: number[],
+): EvidencePair[] {
+  const messageA = alias(messages, 'message_a');
+  const messageB = alias(messages, 'message_b');
+  const participantA = alias(participants, 'participant_a');
+  const participantB = alias(participants, 'participant_b');
+
+  const evidenceRows = database
+    .select({
+      id: evidence.id,
+      messageAId: messageA.id,
+      messageAAuthorName: participantA.displayName,
+      messageASentAt: messageA.sentAt,
+      messageAText: messageA.text,
+      messageBId: messageB.id,
+      messageBAuthorName: participantB.displayName,
+      messageBSentAt: messageB.sentAt,
+      messageBText: messageB.text,
+    })
+    .from(evidence)
+    .innerJoin(pairSignals, eq(pairSignals.id, evidence.pairSignalId))
+    .innerJoin(messageA, eq(messageA.id, evidence.messageAId))
+    .innerJoin(participantA, eq(participantA.id, messageA.participantId))
+    .innerJoin(messageB, eq(messageB.id, evidence.messageBId))
+    .innerJoin(participantB, eq(participantB.id, messageB.participantId))
+    .where(
+      and(
+        eq(pairSignals.snapshotId, snapshotId),
+        inArray(pairSignals.participantAId, memberIds),
+        inArray(pairSignals.participantBId, memberIds),
+      ),
+    )
+    .orderBy(asc(messageA.sentAt), asc(messageB.sentAt), asc(evidence.id))
+    .all();
+
+  return evidenceRows.map((row) => ({
+    id: row.id,
+    messageA: {
+      id: row.messageAId,
+      authorName: row.messageAAuthorName,
+      sentAt: row.messageASentAt.toISOString(),
+      text: row.messageAText,
+    },
+    messageB: {
+      id: row.messageBId,
+      authorName: row.messageBAuthorName,
+      sentAt: row.messageBSentAt.toISOString(),
+      text: row.messageBText,
+    },
+  }));
+}
+
+// The finding id stays the same while the group keeps its members, so links to it survive new analyses
+export function loadFindingEvidence(
   database: AppDatabase,
   sourceId: number,
-  groupId: number,
-): GroupEvidenceData | null {
-  const groupRow = database
+  findingId: number,
+): FindingEvidenceData | null {
+  const findingRow = database
     .select({
-      groupId: snapshotGroups.id,
-      snapshotId: snapshotGroups.snapshotId,
-      score: snapshotGroups.score,
-      computedAt: snapshots.computedAt,
+      id: findings.id,
+      detectedAt: findings.detectedAt,
+      detectedScore: findings.score,
+      currentScore: snapshotGroups.score,
+      snapshotId: snapshots.id,
+      latestAnalysisAt: snapshots.computedAt,
       sourceId: sources.id,
       sourceTitle: sources.title,
       sourceKind: sources.kind,
     })
-    .from(snapshotGroups)
-    .innerJoin(snapshots, eq(snapshots.id, snapshotGroups.snapshotId))
-    .innerJoin(sources, eq(sources.id, snapshots.sourceId))
-    .where(and(eq(snapshotGroups.id, groupId), eq(sources.id, sourceId)))
+    .from(findings)
+    .innerJoin(sources, eq(sources.id, findings.sourceId))
+    .leftJoin(snapshotGroups, eq(snapshotGroups.id, findings.snapshotGroupId))
+    .leftJoin(snapshots, eq(snapshots.id, snapshotGroups.snapshotId))
+    .where(and(eq(findings.id, findingId), eq(findings.sourceId, sourceId)))
     .get();
 
-  if (!groupRow) {
+  if (!findingRow) {
     return null;
   }
 
@@ -448,75 +512,29 @@ export function loadGroupEvidence(
       participantId: participants.id,
       displayName: participants.displayName,
     })
-    .from(groupMembers)
-    .innerJoin(participants, eq(participants.id, groupMembers.participantId))
-    .where(eq(groupMembers.snapshotGroupId, groupId))
+    .from(findingMembers)
+    .innerJoin(participants, eq(participants.id, findingMembers.participantId))
+    .where(eq(findingMembers.findingId, findingId))
     .orderBy(asc(participants.displayName))
     .all();
 
   const memberIds = memberRows.map((member) => member.participantId);
-  const messageA = alias(messages, 'message_a');
-  const messageB = alias(messages, 'message_b');
-  const participantA = alias(participants, 'participant_a');
-  const participantB = alias(participants, 'participant_b');
-
-  const evidenceRows =
-    memberIds.length === 0
-      ? []
-      : database
-          .select({
-            id: evidence.id,
-            messageAId: messageA.id,
-            messageAAuthorName: participantA.displayName,
-            messageASentAt: messageA.sentAt,
-            messageAText: messageA.text,
-            messageBId: messageB.id,
-            messageBAuthorName: participantB.displayName,
-            messageBSentAt: messageB.sentAt,
-            messageBText: messageB.text,
-          })
-          .from(evidence)
-          .innerJoin(pairSignals, eq(pairSignals.id, evidence.pairSignalId))
-          .innerJoin(messageA, eq(messageA.id, evidence.messageAId))
-          .innerJoin(participantA, eq(participantA.id, messageA.participantId))
-          .innerJoin(messageB, eq(messageB.id, evidence.messageBId))
-          .innerJoin(participantB, eq(participantB.id, messageB.participantId))
-          .where(
-            and(
-              eq(pairSignals.snapshotId, groupRow.snapshotId),
-              inArray(pairSignals.participantAId, memberIds),
-              inArray(pairSignals.participantBId, memberIds),
-            ),
-          )
-          .orderBy(asc(messageA.sentAt), asc(messageB.sentAt), asc(evidence.id))
-          .all();
+  const { snapshotId } = findingRow;
+  const canHaveEvidence = snapshotId !== null && memberIds.length > 0;
 
   return {
     source: {
-      id: groupRow.sourceId,
-      title: groupRow.sourceTitle,
-      kind: groupRow.sourceKind,
+      id: findingRow.sourceId,
+      title: findingRow.sourceTitle,
+      kind: findingRow.sourceKind,
     },
-    group: {
-      id: groupRow.groupId,
-      score: groupRow.score,
-      computedAt: groupRow.computedAt.toISOString(),
+    finding: {
+      id: findingRow.id,
+      detectedAt: findingRow.detectedAt.toISOString(),
+      score: findingRow.currentScore ?? findingRow.detectedScore,
+      latestAnalysisAt: findingRow.latestAnalysisAt?.toISOString() ?? null,
       memberNames: memberRows.map((member) => member.displayName),
     },
-    evidencePairs: evidenceRows.map((row) => ({
-      id: row.id,
-      messageA: {
-        id: row.messageAId,
-        authorName: row.messageAAuthorName,
-        sentAt: row.messageASentAt.toISOString(),
-        text: row.messageAText,
-      },
-      messageB: {
-        id: row.messageBId,
-        authorName: row.messageBAuthorName,
-        sentAt: row.messageBSentAt.toISOString(),
-        text: row.messageBText,
-      },
-    })),
+    evidencePairs: canHaveEvidence ? listGroupEvidencePairs(database, snapshotId, memberIds) : [],
   };
 }

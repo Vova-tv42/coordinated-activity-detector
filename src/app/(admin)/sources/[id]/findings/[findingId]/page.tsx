@@ -12,7 +12,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { getDatabase } from '@/db/connection';
-import { type GroupEvidenceMessage, loadGroupEvidence } from '@/db/snapshots';
+import { type EvidenceMessage, loadFindingEvidence } from '@/db/snapshots';
 import { formatDateTime, formatScore } from '@/lib/format';
 
 function parsePositiveId(value: string) {
@@ -23,7 +23,7 @@ function parsePositiveId(value: string) {
   return Number(value);
 }
 
-function EvidenceMessageColumn({ message }: { message: GroupEvidenceMessage }) {
+function EvidenceMessageColumn({ message }: { message: EvidenceMessage }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -35,17 +35,24 @@ function EvidenceMessageColumn({ message }: { message: GroupEvidenceMessage }) {
   );
 }
 
-async function GroupEvidenceDetails({
+async function FindingEvidenceDetails({
   params,
-}: Pick<PageProps<'/sources/[id]/evidence/[groupId]'>, 'params'>) {
-  const { id, groupId } = await params;
+}: Pick<PageProps<'/sources/[id]/findings/[findingId]'>, 'params'>) {
+  const { id, findingId } = await params;
   const sourceId = parsePositiveId(id);
-  const parsedGroupId = parsePositiveId(groupId);
+  const parsedFindingId = parsePositiveId(findingId);
 
-  const data = loadGroupEvidence(getDatabase(), sourceId, parsedGroupId);
+  const data = loadFindingEvidence(getDatabase(), sourceId, parsedFindingId);
   if (!data) {
     notFound();
   }
+
+  const { finding } = data;
+  const { latestAnalysisAt } = finding;
+  const isGoneFromLatestAnalysis = latestAnalysisAt === null;
+  const analysisDescription = isGoneFromLatestAnalysis
+    ? 'в останньому аналізі групи вже немає'
+    : `останній аналіз ${formatDateTime(latestAnalysisAt)}`;
 
   return (
     <div className="flex flex-col gap-4">
@@ -57,14 +64,15 @@ async function GroupEvidenceDetails({
         <CardHeader>
           <CardTitle>Докази по групі</CardTitle>
           <CardDescription>
-            {data.source.title} - аналіз від {formatDateTime(data.group.computedAt)}
+            {data.source.title} - виявлено {formatDateTime(finding.detectedAt)},{' '}
+            {analysisDescription}
           </CardDescription>
           <CardAction>
-            <Badge variant="secondary">Скор: {formatScore(data.group.score)}</Badge>
+            <Badge variant="secondary">Скор: {formatScore(finding.score)}</Badge>
           </CardAction>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          {data.group.memberNames.map((memberName) => (
+          {finding.memberNames.map((memberName) => (
             <Badge key={memberName} variant="outline">
               {memberName}
             </Badge>
@@ -80,7 +88,11 @@ async function GroupEvidenceDetails({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {data.evidencePairs.length === 0 ? (
+          {isGoneFromLatestAnalysis ? (
+            <p className="text-muted-foreground">
+              Докази зберігаються лише для груп з останнього аналізу.
+            </p>
+          ) : data.evidencePairs.length === 0 ? (
             <p className="text-muted-foreground">
               Текстових пар-доказів немає - групу виявлено за синхронністю активності або спільними
               посиланнями.
@@ -103,12 +115,12 @@ async function GroupEvidenceDetails({
   );
 }
 
-export default function GroupEvidencePage({
+export default function FindingEvidencePage({
   params,
-}: PageProps<'/sources/[id]/evidence/[groupId]'>) {
+}: PageProps<'/sources/[id]/findings/[findingId]'>) {
   return (
     <Suspense fallback={<p className="text-muted-foreground">Завантаження...</p>}>
-      <GroupEvidenceDetails params={params} />
+      <FindingEvidenceDetails params={params} />
     </Suspense>
   );
 }

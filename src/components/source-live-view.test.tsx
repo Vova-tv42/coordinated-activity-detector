@@ -8,7 +8,9 @@ const sourceWithGroup: SourceLiveData = {
   source: { id: 4, title: 'Тестова група', kind: 'upload', isActive: true },
   thresholds: { keepThreshold: 0.2, edgeThreshold: 0.5 },
   snapshot: { id: 1, computedAt: '2026-11-25T12:15:00.000Z' },
-  groups: [{ id: 1, score: 0.8, memberIds: [1, 2], memberNames: ['Олександр', 'Олександр'] }],
+  groups: [
+    { id: 1, findingId: 7, score: 0.8, memberIds: [1, 2], memberNames: ['Олександр', 'Олександр'] },
+  ],
   pairs: [
     {
       key: '1:2',
@@ -23,17 +25,17 @@ const sourceWithGroup: SourceLiveData = {
   recentMessages: [],
   findings: [
     {
-      id: 1,
+      id: 7,
       detectedAt: '2026-11-25T12:10:00.000Z',
       score: 0.8,
-      currentGroupId: 1,
+      isCurrent: true,
       memberNames: ['Олександр', 'Олександр'],
     },
     {
-      id: 2,
+      id: 5,
       detectedAt: '2026-11-25T11:40:00.000Z',
       score: 0.7,
-      currentGroupId: null,
+      isCurrent: false,
       memberNames: ['Марія', 'Олександр'],
     },
   ],
@@ -76,7 +78,8 @@ describe('SourceLiveView', () => {
     expect(html).toContain('Журнал знахідок');
     expect(html).toContain('Марія, Олександр');
     expect(html).toContain('Була раніше');
-    expect(html).toContain('href="/sources/4/evidence/1"');
+    expect(html).toContain('href="/sources/4/findings/7"');
+    expect(html).not.toContain('href="/sources/4/findings/5"');
   });
 
   it('пише, що знахідок немає, для джерела без них', () => {

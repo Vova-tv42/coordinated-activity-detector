@@ -136,7 +136,9 @@ export function SourceLiveView({ initialData, timeline }: SourceLiveViewProps) {
                     <TableCell className="text-right">{formatScore(group.score)}</TableCell>
                     <TableCell className="text-right">
                       <Button variant="outline" size="sm" asChild>
-                        <Link href={`/sources/${source.id}/evidence/${group.id}`}>Переглянути</Link>
+                        <Link href={`/sources/${source.id}/findings/${group.findingId}`}>
+                          Переглянути
+                        </Link>
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -208,14 +210,14 @@ export function SourceLiveView({ initialData, timeline }: SourceLiveViewProps) {
                     </TableCell>
                     <TableCell className="text-right">{formatScore(finding.score)}</TableCell>
                     <TableCell>
-                      {finding.currentGroupId === null ? (
-                        <Badge variant="outline">Була раніше</Badge>
-                      ) : (
+                      {finding.isCurrent ? (
                         <Button variant="outline" size="sm" asChild>
-                          <Link href={`/sources/${source.id}/evidence/${finding.currentGroupId}`}>
+                          <Link href={`/sources/${source.id}/findings/${finding.id}`}>
                             Є зараз: докази
                           </Link>
                         </Button>
+                      ) : (
+                        <Badge variant="outline">Була раніше</Badge>
                       )}
                     </TableCell>
                   </TableRow>

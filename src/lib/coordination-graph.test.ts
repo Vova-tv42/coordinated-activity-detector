@@ -28,6 +28,7 @@ function createPair(
 function createGroup(id: number, score: number, members: Participant[]) {
   return {
     id,
+    findingId: id,
     score,
     memberIds: members.map((member) => member.id),
     memberNames: members.map((member) => member.name),

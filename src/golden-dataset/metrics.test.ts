@@ -107,6 +107,18 @@ describe('findPredictedGroups', () => {
   it('не знаходить груп у лозі без координації', () => {
     expect(findPredictedGroups(loadGoldenDatasetEntry('two-friends.json'))).toEqual([]);
   });
+
+  it('знаходить усю ферму, яка переписує той самий заклик своїми словами', () => {
+    const entry = loadGoldenDatasetEntry('paraphrase-farm.json');
+
+    const predictedGroups = findPredictedGroups(entry);
+
+    expect(predictedGroups.map((group) => [...group].sort())).toEqual(entry.groundTruth);
+  });
+
+  it('не знаходить груп, коли сусіди схожими словами обговорюють одну тему', () => {
+    expect(findPredictedGroups(loadGoldenDatasetEntry('quiet-chat.json'))).toEqual([]);
+  });
 });
 
 describe('точність на Golden Dataset', () => {

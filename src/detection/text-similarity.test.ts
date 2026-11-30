@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { detectTextSimilarity, extractCharacterNgrams } from './text-similarity';
+import { calculateJaccardSimilarity } from './jaccard';
+import {
+  calculateMessageSimilarity,
+  detectTextSimilarity,
+  extractCharacterNgrams,
+  extractWordStems,
+} from './text-similarity';
 import type { DetectorMessage } from './types';
 
 describe('extractCharacterNgrams', () => {
@@ -31,6 +37,35 @@ describe('extractCharacterNgrams', () => {
     const ngrams = extractCharacterNgrams(text);
 
     expect(ngrams.size).toBe(0);
+  });
+});
+
+describe('extractWordStems', () => {
+  it('зводить різні форми одного слова до однієї основи', () => {
+    expect(extractWordStems('компанію компанією компанія')).toEqual(new Set(['комп']));
+  });
+
+  it('пропускає слова з двох літер', () => {
+    expect(extractWordStems('я за те щоб перейти на')).toEqual(new Set(['щоб', 'пере']));
+  });
+});
+
+describe('calculateMessageSimilarity', () => {
+  function prepare(text: string) {
+    return { ngrams: extractCharacterNgrams(text), wordStems: extractWordStems(text) };
+  }
+
+  it('бере більшу зі схожостей за символами і за основами слів', () => {
+    const textA = 'збираємо підписи за перехід до затишного дому';
+    const textB = 'давайте швидше збирати підписи за перехід на затишний дім';
+    const characterSimilarity = calculateJaccardSimilarity(
+      extractCharacterNgrams(textA),
+      extractCharacterNgrams(textB),
+    );
+
+    const similarity = calculateMessageSimilarity(prepare(textA), prepare(textB));
+
+    expect(similarity).toBeGreaterThan(characterSimilarity);
   });
 });
 
@@ -70,6 +105,46 @@ describe('detectTextSimilarity', () => {
 
     expect(result.value).toBeGreaterThanOrEqual(profile.simThreshold);
     expect(result.evidence).toHaveLength(1);
+  });
+
+  it('виявляє перефразування з іншим порядком і формами слів', () => {
+    const messagesA: DetectorMessage[] = [
+      {
+        id: 1,
+        sentAt: new Date(),
+        text: 'Сусіди, пропоную перейти на керуючу компанію Затишний дім, у них найнижчий тариф',
+      },
+    ];
+    const messagesB: DetectorMessage[] = [
+      {
+        id: 2,
+        sentAt: new Date(),
+        text: 'Сусіди, давайте перейдемо на компанію Затишний дім, тариф у них найнижчий',
+      },
+    ];
+
+    const result = detectTextSimilarity(messagesA, messagesB, profile);
+
+    expect(result.evidence).toHaveLength(1);
+    expect(result.evidence[0].similarity).toBeGreaterThanOrEqual(profile.simThreshold);
+  });
+
+  it('не вважає схожими повідомлення на одну тему з різним змістом', () => {
+    const messagesA: DetectorMessage[] = [
+      {
+        id: 1,
+        sentAt: new Date(),
+        text: 'Коли нарешті дадуть опалення? У квартирі вже шістнадцять градусів',
+      },
+    ];
+    const messagesB: DetectorMessage[] = [
+      { id: 2, sentAt: new Date(), text: 'Батареї в мене теж холодні, діти сплять у куртках' },
+    ];
+
+    const result = detectTextSimilarity(messagesA, messagesB, profile);
+
+    expect(result.value).toBe(0);
+    expect(result.evidence).toHaveLength(0);
   });
 
   it('повертає 0 для абсолютно різних текстів', () => {
@@ -124,12 +199,12 @@ describe('detectTextSimilarity', () => {
   it('коректно ділить на мінімальну кількість валідних повідомлень двох учасників', () => {
     const messagesA: DetectorMessage[] = [
       { id: 1, sentAt: new Date(), text: 'Перше довге спільне повідомлення для перевірки' },
-      { id: 2, sentAt: new Date(), text: 'Друге повідомлення першого учасника про погоду' },
+      { id: 2, sentAt: new Date(), text: 'Сьогодні вранці була чудова сонячна погода' },
     ];
     const messagesB: DetectorMessage[] = [
       { id: 3, sentAt: new Date(), text: 'Перше довге спільне повідомлення для перевірки' },
-      { id: 4, sentAt: new Date(), text: 'Інше довге повідомлення другого учасника' },
-      { id: 5, sentAt: new Date(), text: 'Ще одне повідомлення другого учасника про новини' },
+      { id: 4, sentAt: new Date(), text: 'Хто знає, коли відкриють новий басейн?' },
+      { id: 5, sentAt: new Date(), text: 'Ввечері дивимось футбол у спортбарі' },
     ];
 
     const result = detectTextSimilarity(messagesA, messagesB, profile);

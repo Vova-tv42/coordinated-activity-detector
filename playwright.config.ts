@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { E2E_AUTH_SECRET, E2E_BASE_URL, E2E_DATABASE_PATH, E2E_PORT } from './e2e/settings';
+import { E2E_BASE_URL, E2E_PORT, E2E_SERVER_ENV } from './e2e/settings';
 
 export default defineConfig({
   testDir: './e2e',
@@ -19,8 +19,8 @@ export default defineConfig({
   },
   projects: [
     {
-      name: 'Microsoft Edge',
-      use: { ...devices['Desktop Edge'], channel: 'msedge' },
+      name: 'Google Chrome',
+      use: { ...devices['Desktop Chrome'], channel: 'chrome' },
     },
   ],
   webServer: {
@@ -29,14 +29,6 @@ export default defineConfig({
     url: `${E2E_BASE_URL}/login`,
     reuseExistingServer: false,
     timeout: 180_000,
-    env: {
-      DATABASE_PATH: E2E_DATABASE_PATH,
-      AUTH_SECRET: E2E_AUTH_SECRET,
-      AUTH_TRUST_HOST: 'true',
-      AUTH_URL: E2E_BASE_URL,
-      AUTH_GOOGLE_ID: 'e2e-google-client-id',
-      AUTH_GOOGLE_SECRET: 'e2e-google-client-secret',
-      ADMIN_EMAILS: '',
-    },
+    env: E2E_SERVER_ENV,
   },
 });

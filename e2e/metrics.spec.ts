@@ -3,9 +3,10 @@ import { expect, test } from './fixtures';
 
 const GOLDEN_DATASET_FOLDER = 'src/golden-dataset';
 
-const goldenLogFileNames = readdirSync(GOLDEN_DATASET_FOLDER).filter((fileName) =>
-  fileName.endsWith('.json'),
-);
+// The report lists logs sorted by name, while readdirSync order depends on the file system
+const goldenLogFileNames = readdirSync(GOLDEN_DATASET_FOLDER)
+  .filter((fileName) => fileName.endsWith('.json'))
+  .sort();
 
 function parseCount(cellText: string) {
   return Number(cellText.trim());
@@ -26,7 +27,7 @@ test('сторінка метрик показує результат для к�
   // Next keeps the previous page's table in the DOM, hidden, so the locators start from this report's table
   const reportTable = page.getByRole('table').filter({ hasText: 'Precision' });
 
-  // XPath locator: one body row per golden log file, in the same order as on disk
+  // XPath locator: one body row per golden log file, sorted by file name
   const logRows = reportTable.locator('xpath=./tbody/tr');
   await expect(logRows).toHaveCount(goldenLogFileNames.length);
   await expect(logRows.locator('xpath=./td[1]')).toHaveText(goldenLogFileNames);

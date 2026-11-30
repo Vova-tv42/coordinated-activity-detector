@@ -35,6 +35,15 @@ type SnapshotGroupView = {
   memberNames: string[];
 };
 
+// currentGroupId is null once the group is no longer in the latest snapshot
+type FindingView = {
+  id: number;
+  detectedAt: Date;
+  score: number;
+  currentGroupId: number | null;
+  memberNames: string[];
+};
+
 type SnapshotPairView = {
   key: string;
   participantAId: number;
@@ -287,6 +296,37 @@ export function listSnapshotPairs(
     .sort((pairA, pairB) => pairB.score - pairA.score);
 }
 
+export function listFindings(database: AppDatabase, sourceId: number) {
+  const memberRows = database
+    .select({
+      id: findings.id,
+      detectedAt: findings.detectedAt,
+      score: findings.score,
+      currentGroupId: findings.snapshotGroupId,
+      memberName: participants.displayName,
+    })
+    .from(findings)
+    .innerJoin(findingMembers, eq(findingMembers.findingId, findings.id))
+    .innerJoin(participants, eq(participants.id, findingMembers.participantId))
+    .where(eq(findings.sourceId, sourceId))
+    .orderBy(desc(findings.detectedAt), desc(findings.id), asc(participants.displayName))
+    .all();
+
+  const findingsById = new Map<number, FindingView>();
+  for (const row of memberRows) {
+    const finding = findingsById.get(row.id) ?? {
+      id: row.id,
+      detectedAt: row.detectedAt,
+      score: row.score,
+      currentGroupId: row.currentGroupId,
+      memberNames: [],
+    };
+    finding.memberNames.push(row.memberName);
+    findingsById.set(row.id, finding);
+  }
+  return [...findingsById.values()];
+}
+
 export type SourceLiveData = {
   source: {
     id: number;
@@ -310,6 +350,7 @@ export type SourceLiveData = {
     text: string;
     authorName: string;
   }>;
+  findings: Array<Omit<FindingView, 'detectedAt'> & { detectedAt: string }>;
 };
 
 export function loadSourceLiveData(database: AppDatabase, sourceId: number): SourceLiveData | null {
@@ -341,6 +382,10 @@ export function loadSourceLiveData(database: AppDatabase, sourceId: number): Sou
     recentMessages: recentMessages.map((message) => ({
       ...message,
       sentAt: message.sentAt.toISOString(),
+    })),
+    findings: listFindings(database, source.id).map((finding) => ({
+      ...finding,
+      detectedAt: finding.detectedAt.toISOString(),
     })),
   };
 }

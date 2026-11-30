@@ -39,7 +39,7 @@ type SourceLiveViewProps = {
 
 export function SourceLiveView({ initialData, timeline }: SourceLiveViewProps) {
   const [liveData, setLiveData] = useState(initialData);
-  const { source, thresholds, snapshot, groups, pairs, recentMessages } = liveData;
+  const { source, thresholds, snapshot, groups, pairs, recentMessages, findings } = liveData;
   const isLiveSource = source.kind === 'telegram' && source.isActive;
   const graphData = useMemo(
     () => buildCoordinationGraph(groups, pairs, thresholds.edgeThreshold),
@@ -178,6 +178,53 @@ export function SourceLiveView({ initialData, timeline }: SourceLiveViewProps) {
           </CardContent>
         </Card>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Журнал знахідок</CardTitle>
+          <CardDescription>
+            Усі виявлені групи від найновішої, разом з тими, яких уже немає в останньому аналізі.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {findings.length === 0 ? (
+            <p className="text-muted-foreground">Знахідок ще немає.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Виявлено</TableHead>
+                  <TableHead>Учасники групи</TableHead>
+                  <TableHead className="text-right">Скор</TableHead>
+                  <TableHead>Стан</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {findings.map((finding) => (
+                  <TableRow key={finding.id}>
+                    <TableCell>{formatDateTime(finding.detectedAt)}</TableCell>
+                    <TableCell className="whitespace-normal">
+                      {finding.memberNames.join(', ')}
+                    </TableCell>
+                    <TableCell className="text-right">{formatScore(finding.score)}</TableCell>
+                    <TableCell>
+                      {finding.currentGroupId === null ? (
+                        <Badge variant="outline">Була раніше</Badge>
+                      ) : (
+                        <Button variant="outline" size="sm" asChild>
+                          <Link href={`/sources/${source.id}/evidence/${finding.currentGroupId}`}>
+                            Є зараз: докази
+                          </Link>
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

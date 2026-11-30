@@ -105,6 +105,7 @@ describe('GET /api/sources/[id]/live', () => {
       groups: [],
       pairs: [],
       recentMessages: [],
+      findings: [],
     });
   });
 

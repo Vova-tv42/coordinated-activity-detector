@@ -43,3 +43,9 @@ next-env.d.ts
 
 # local database
 /data
+
+# playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/e2e/.data/

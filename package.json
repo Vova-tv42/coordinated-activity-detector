@@ -16,6 +16,7 @@
     "db:studio": "drizzle-kit studio",
     "set-webhook": "bun scripts/set-webhook.ts",
     "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
     "db:sql": "bun --silent scripts/export-database-sql.ts",
     "metrics": "bun --silent scripts/golden-dataset-metrics.ts"
   },
@@ -40,6 +41,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.2",
+    "@playwright/test": "1.58.2",
     "@tailwindcss/turbopack": "^4",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^20",

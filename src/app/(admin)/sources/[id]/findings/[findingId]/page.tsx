@@ -84,15 +84,12 @@ async function FindingEvidenceDetails({
         <CardHeader>
           <CardTitle>Пари схожих повідомлень</CardTitle>
           <CardDescription>
-            Повідомлення учасників групи, на яких базується текстовий сигнал координації.
+            Повідомлення учасників групи, на яких базується текстовий сигнал координації, з усіх
+            аналізів, де цю групу було виявлено.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {isGoneFromLatestAnalysis ? (
-            <p className="text-muted-foreground">
-              Докази зберігаються лише для груп з останнього аналізу.
-            </p>
-          ) : data.evidencePairs.length === 0 ? (
+          {data.evidencePairs.length === 0 ? (
             <p className="text-muted-foreground">
               Текстових пар-доказів немає - групу виявлено за синхронністю активності або спільними
               посиланнями.

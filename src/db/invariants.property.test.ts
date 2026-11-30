@@ -232,7 +232,7 @@ describe('властивості інваріантів бази даних на
     );
   });
 
-  it('обидва повідомлення в evidence належать джерелу снапшота', () => {
+  it('обидва повідомлення в evidence належать джерелу знахідки', () => {
     fc.assert(
       fc.property(twoChatsArbitrary, ([firstChat, secondChat]) =>
         withTestDatabase((database) => {
@@ -245,12 +245,11 @@ describe('властивості інваріантів бази даних на
           const evidenceFromOtherSource = countRows(
             database,
             `SELECT COUNT(*) AS total FROM evidence
-             JOIN pair_signals ON pair_signals.id = evidence.pair_signal_id
-             JOIN snapshots ON snapshots.id = pair_signals.snapshot_id
+             JOIN findings ON findings.id = evidence.finding_id
              JOIN messages AS message_a ON message_a.id = evidence.message_a_id
              JOIN messages AS message_b ON message_b.id = evidence.message_b_id
-             WHERE message_a.source_id <> snapshots.source_id
-                OR message_b.source_id <> snapshots.source_id`,
+             WHERE message_a.source_id <> findings.source_id
+                OR message_b.source_id <> findings.source_id`,
           );
 
           expect(evidenceFromOtherSource).toBe(0);

@@ -136,6 +136,7 @@ describe('структура бази даних', () => {
       ['messages', 'messages_source_id_tg_message_id_unique'],
       ['admins', 'admins_email_unique'],
       ['detection_profiles', 'detection_profiles_name_unique'],
+      ['evidence', 'evidence_finding_id_message_a_id_message_b_id_unique'],
     ])('таблиця %s має унікальний індекс %s', (table, indexName) => {
       expect(uniqueIndexesOf(table)).toContain(indexName);
     });
@@ -189,6 +190,11 @@ describe('структура бази даних', () => {
           }),
         ]),
       );
+      expect(foreignKeysOf('evidence')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ table: 'findings', from: 'finding_id', on_delete: 'CASCADE' }),
+        ]),
+      );
     });
 
     it('ланцюжок джерело - учасник - повідомлення: видалення джерела видаляє всі залежні дані', () => {
@@ -203,13 +209,13 @@ describe('структура бази даних', () => {
       expect(countRows('window_metrics')).toBe(0);
     });
 
-    it('ланцюжок снапшот - група - члени групи: видалення снапшота лишає журнал знахідок', () => {
+    it('ланцюжок снапшот - група - члени групи: видалення снапшота лишає журнал знахідок з доказами', () => {
       sqlite().prepare('DELETE FROM snapshots WHERE id = 1').run();
 
       expect(countRows('snapshot_groups')).toBe(0);
       expect(countRows('group_members')).toBe(0);
       expect(countRows('pair_signals')).toBe(0);
-      expect(countRows('evidence')).toBe(0);
+      expect(countRows('evidence')).toBe(1);
       expect(sqlite().prepare('SELECT snapshot_group_id FROM findings WHERE id = 1').get()).toEqual(
         {
           snapshot_group_id: null,

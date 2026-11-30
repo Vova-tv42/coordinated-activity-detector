@@ -77,9 +77,15 @@ describe('SourceLiveView', () => {
 
     expect(html).toContain('Журнал знахідок');
     expect(html).toContain('Марія, Олександр');
+    expect(html).toContain('Є зараз');
     expect(html).toContain('Була раніше');
+  });
+
+  it('веде на докази з кожного рядка журналу, у тому числі з минулої групи', () => {
+    const html = renderToString(<SourceLiveView initialData={sourceWithGroup} timeline={[]} />);
+
     expect(html).toContain('href="/sources/4/findings/7"');
-    expect(html).not.toContain('href="/sources/4/findings/5"');
+    expect(html).toContain('href="/sources/4/findings/5"');
   });
 
   it('пише, що знахідок немає, для джерела без них', () => {

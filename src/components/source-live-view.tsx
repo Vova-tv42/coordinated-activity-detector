@@ -199,6 +199,7 @@ export function SourceLiveView({ initialData, timeline }: SourceLiveViewProps) {
                   <TableHead>Учасники групи</TableHead>
                   <TableHead className="text-right">Скор</TableHead>
                   <TableHead>Стан</TableHead>
+                  <TableHead className="text-right">Докази</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -211,14 +212,17 @@ export function SourceLiveView({ initialData, timeline }: SourceLiveViewProps) {
                     <TableCell className="text-right">{formatScore(finding.score)}</TableCell>
                     <TableCell>
                       {finding.isCurrent ? (
-                        <Button variant="outline" size="sm" asChild>
-                          <Link href={`/sources/${source.id}/findings/${finding.id}`}>
-                            Є зараз: докази
-                          </Link>
-                        </Button>
+                        <Badge variant="secondary">Є зараз</Badge>
                       ) : (
                         <Badge variant="outline">Була раніше</Badge>
                       )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={`/sources/${source.id}/findings/${finding.id}`}>
+                          Переглянути
+                        </Link>
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}

@@ -29,7 +29,15 @@ test('після повідомлень через вебхук через 5 с 
 }) => {
   await page.goto(`/sources/${SOURCE_ID}`);
   await expect(page.getByText('Завантаження...')).toBeHidden();
-  await expect(page.getByText('Наживо')).toBeVisible();
+
+  const sourceCard = page
+    .locator('[data-slot="card"]')
+    .filter({ hasText: 'Тестова група' })
+    .first();
+  const liveBadge = sourceCard.locator('[data-slot="card-action"] [data-slot="badge"]', {
+    hasText: 'Наживо',
+  });
+  await expect(liveBadge).toBeVisible();
   await expect(page.getByText('Olena, Taras')).toHaveCount(0);
 
   await page.evaluate(() => {
@@ -70,6 +78,7 @@ test('після повідомлень через вебхук через 5 с 
   );
   await expect(newGroupRow).toBeVisible();
   await expect(newGroupRow).toContainText('0.80');
+  await expect(newGroupRow.getByRole('link', { name: 'Переглянути' })).toBeVisible();
 
   const isSamePageSession = await page.evaluate(
     () => (window as Window & { __e2eNoReload?: boolean }).__e2eNoReload === true,

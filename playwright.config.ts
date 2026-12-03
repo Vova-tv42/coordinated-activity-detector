@@ -25,7 +25,7 @@ export default defineConfig({
   ],
   webServer: {
     // A fresh database with the project's test data for every run, so the tests do not depend on each other's leftovers
-    command: `tsx e2e/prepare-database.ts && bun run dev --port ${E2E_PORT}`,
+    command: `bun x tsx e2e/prepare-database.ts && bun run dev --port ${E2E_PORT}`,
     url: `${E2E_BASE_URL}/login`,
     reuseExistingServer: false,
     timeout: 180_000,

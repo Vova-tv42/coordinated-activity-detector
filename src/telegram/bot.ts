@@ -12,11 +12,11 @@ const BOT_JOINED_STATUSES = new Set<ChatMember['status']>(['member', 'administra
 type TelegramSettings = {
   token: string;
   secretToken: string;
+  botInfo?: UserFromGetMe;
 };
 
 type TelegramWebhookOptions = TelegramSettings & {
   database: AppDatabase;
-  botInfo?: UserFromGetMe;
   onMessageSaved?: (sourceId: number) => void;
 };
 
@@ -27,7 +27,12 @@ export function readTelegramSettings(): TelegramSettings {
     throw new Error('TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET must be set');
   }
 
-  return { token, secretToken };
+  const rawBotInfo = process.env.TELEGRAM_BOT_INFO;
+  if (!rawBotInfo) {
+    return { token, secretToken };
+  }
+
+  return { token, secretToken, botInfo: JSON.parse(rawBotInfo) as UserFromGetMe };
 }
 
 function saveTelegramMessage(

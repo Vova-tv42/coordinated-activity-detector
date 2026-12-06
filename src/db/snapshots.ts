@@ -14,7 +14,7 @@ import {
   snapshots,
   sources,
 } from '@/db/schema';
-import { findSource, listRecentMessages } from '@/db/sources';
+import { findSource, findSourceWithCounts, listRecentMessages } from '@/db/sources';
 import {
   analyzeCoordinationFromMessages,
   calculatePairScore,
@@ -382,6 +382,41 @@ export function loadSourceLiveData(database: AppDatabase, sourceId: number): Sou
       sentAt: message.sentAt.toISOString(),
     })),
     findings: listFindings(database, source.id).map((finding) => ({
+      ...finding,
+      detectedAt: finding.detectedAt.toISOString(),
+    })),
+  };
+}
+
+export type SourceDetails = {
+  id: number;
+  title: string;
+  kind: 'telegram' | 'upload';
+  isActive: boolean;
+  createdAt: string;
+  profile: { id: number; name: string };
+  participantCount: number;
+  messageCount: number;
+  findings: Array<Omit<FindingView, 'detectedAt'> & { detectedAt: string }>;
+};
+
+export function loadSourceDetails(database: AppDatabase, sourceId: number): SourceDetails | null {
+  const source = findSourceWithCounts(database, sourceId);
+  const profile = findSourceProfile(database, sourceId);
+  if (!source || !profile) {
+    return null;
+  }
+
+  return {
+    id: source.id,
+    title: source.title,
+    kind: source.kind,
+    isActive: source.isActive,
+    createdAt: source.createdAt.toISOString(),
+    profile: { id: profile.id, name: profile.name },
+    participantCount: source.participantCount,
+    messageCount: source.messageCount,
+    findings: listFindings(database, sourceId).map((finding) => ({
       ...finding,
       detectedAt: finding.detectedAt.toISOString(),
     })),

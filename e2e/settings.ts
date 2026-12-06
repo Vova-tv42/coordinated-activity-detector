@@ -5,6 +5,8 @@ export const E2E_CODEGEN_SESSION_PATH = './e2e/.data/codegen-session.json';
 
 // Only signs session cookies of the local test server, never used anywhere else
 export const E2E_AUTH_SECRET = 'e2e-local-test-secret-not-for-production';
+// Key for the REST API token endpoint of the local test server, used by the Postman collection
+export const E2E_API_KEY = 'e2e-local-api-key';
 
 // The admin from src/db/test-data.sql
 export const E2E_ADMIN_EMAIL = 'admin@example.com';
@@ -24,6 +26,7 @@ const E2E_TELEGRAM_BOT_INFO = JSON.stringify({
 export const E2E_SERVER_ENV = {
   DATABASE_PATH: E2E_DATABASE_PATH,
   AUTH_SECRET: E2E_AUTH_SECRET,
+  API_KEY: E2E_API_KEY,
   AUTH_TRUST_HOST: 'true',
   AUTH_URL: E2E_BASE_URL,
   AUTH_GOOGLE_ID: 'e2e-google-client-id',

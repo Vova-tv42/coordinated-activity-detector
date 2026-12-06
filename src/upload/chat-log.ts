@@ -78,6 +78,10 @@ export function parseChatLog(fileContent: string): ChatLogParseResult {
     return { success: false, errors: ['Файл не є коректним JSON.'] };
   }
 
+  return validateChatLog(json);
+}
+
+export function validateChatLog(json: unknown): ChatLogParseResult {
   const result = chatLogSchema.safeParse(json);
   if (!result.success) {
     return { success: false, errors: limitReportedErrors(result.error.issues.map(describeIssue)) };

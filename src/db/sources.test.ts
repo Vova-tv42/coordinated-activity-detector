@@ -64,6 +64,8 @@ describe('sources', () => {
           title: 'Порожня група',
           kind: 'telegram',
           isActive: true,
+          profileId: 1,
+          createdAt: expect.any(Date),
           participantCount: 0,
           messageCount: 0,
         },

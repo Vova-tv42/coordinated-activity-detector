@@ -17,6 +17,7 @@ const ALL_TABLES = [
   'detection_profiles',
   'evidence',
   'finding_members',
+  'finding_reviews',
   'findings',
   'group_members',
   'messages',
@@ -62,7 +63,7 @@ describe('структура бази даних', () => {
   });
 
   describe('таблиці і поля', () => {
-    it('після міграцій існують усі 13 таблиць моделі даних', () => {
+    it('після міграцій існують усі 14 таблиць моделі даних', () => {
       const tables = sqlite()
         .prepare(
           "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__drizzle%' ORDER BY name",

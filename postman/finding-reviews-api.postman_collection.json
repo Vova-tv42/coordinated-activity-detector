@@ -1,0 +1,743 @@
+{
+  "info": {
+    "_postman_id": "7f3a9d21-6c44-4b8b-9b1f-12e4b5c6d701",
+    "name": "Coordination Detector - Оцінки знахідок API",
+    "description": "Колекція для тестування та документування REST API оцінок знахідок аналітиком у системі виявлення координованої інформаційної активності (Coordination Detector).\n\n## Призначення\n\nАналітик переглядає знайдені координовані групи разом із доказами та виставляє оцінку (`confirmed` або `false_positive`) з необов'язковим коментарем. Це формує зворотний зв'язок для оцінки якості детекції.\n\n## Формат даних\n\n- Усі запити й відповіді передаються у форматі JSON (`Content-Type: application/json`, UTF-8).\n- Позначки часу мають формат ISO 8601 (наприклад, `2026-09-10T12:10:00.000Z`).\n- Повідомлення про помилки повертаються у форматі `{ \"errors\": [\"опис помилки\"] }`.\n\n## Автентифікація\n\n1. Запит `POST /api/v1/token` обмінює email адміністратора та ключ API на Bearer-токен.\n2. Токен автоматично зберігається у змінну колекції `accessToken` і підставляється в заголовок `Authorization: Bearer {{accessToken}}` для всіх наступних запитів.\n\n## Ендпоінти\n\n| Метод | Шлях | Призначення | Статус-коди |\n| --- | --- | --- | --- |\n| GET | `/api/v1/findings/{id}` | отримати знахідку з доказами та оцінками | 200, 400, 401, 404 |\n| POST | `/api/v1/findings/{id}/reviews` | додати оцінку знахідці | 201, 400, 401, 404 |\n| GET | `/api/v1/reviews/{id}` | отримати одну оцінку за ідентифікатором | 200, 400, 401, 404 |\n| PATCH | `/api/v1/reviews/{id}` | оновити вердикт або коментар оцінки | 200, 400, 401, 404 |\n| DELETE | `/api/v1/reviews/{id}` | видалити оцінку | 204, 400, 401, 404 |\n\n## Запуск\n\nЗапустіть локальний тестовий сервер командою `bun run test:e2e:server` (порт 3100), оберіть оточення «Coordination Detector (локальний тестовий сервер)» і запустіть колекцію в Collection Runner.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('Час відповіді менше 3 с', () => {",
+          "  pm.expect(pm.response.responseTime).to.be.below(3000);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "sourceId",
+      "value": ""
+    },
+    {
+      "key": "findingId",
+      "value": ""
+    },
+    {
+      "key": "reviewId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Життєвий цикл оцінки",
+      "description": "Наскрізний сценарій життєвого циклу оцінки знахідки: отримання токена, створення джерела з логу для отримання знахідки, створення оцінки, читання, оновлення, перевірка оновлення, перегляд знахідки з оцінками, видалення та перевірка факту видалення.",
+      "item": [
+        {
+          "name": "1. Автентифікація: отримати токен",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200 OK', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Заголовок Content-Type - application/json', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Відповідь має схему токена', () => {",
+                  "  pm.response.to.have.jsonSchema({",
+                  "    type: 'object',",
+                  "    required: ['accessToken', 'tokenType', 'expiresIn'],",
+                  "    properties: {",
+                  "      accessToken: { type: 'string', minLength: 20 },",
+                  "      tokenType: { type: 'string' },",
+                  "      expiresIn: { type: 'integer' }",
+                  "    }",
+                  "  });",
+                  "});",
+                  "const tokenData = pm.response.json();",
+                  "pm.test('Тип токена Bearer і строк дії 3600 с', () => {",
+                  "  pm.expect(tokenData.tokenType).to.eql('Bearer');",
+                  "  pm.expect(tokenData.expiresIn).to.eql(3600);",
+                  "});",
+                  "pm.collectionVariables.set('accessToken', tokenData.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"apiKey\": \"{{apiKey}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/token",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "token"]
+            },
+            "description": "Отримує Bearer-токен адміністратора і зберігає його у змінну колекції `accessToken`."
+          },
+          "response": [
+            {
+              "name": "Токен видано",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"apiKey\": \"{{apiKey}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/token",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "token"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "content-type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"accessToken\": \"eyJhbGciOiJkaXIi...\",\n  \"tokenType\": \"Bearer\",\n  \"expiresIn\": 3600\n}"
+            }
+          ]
+        },
+        {
+          "name": "2. Підготовка: створити джерело і отримати знахідку",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 201 Created', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Заголовок Content-Type - application/json', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "const createdSource = pm.response.json();",
+                  "pm.test('Аналіз виявив щонайменше одну знахідку', () => {",
+                  "  pm.expect(createdSource.findings).to.be.an('array').that.is.not.empty;",
+                  "  pm.expect(createdSource.findings[0].id).to.be.a('number');",
+                  "});",
+                  "pm.collectionVariables.set('sourceId', createdSource.id);",
+                  "pm.collectionVariables.set('findingId', createdSource.findings[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceName\": \"Postman: ферма коментаторів для оцінки\",\n  \"messages\": [\n    {\n      \"author\": \"olena\",\n      \"at\": \"2026-09-10T12:00:00Z\",\n      \"text\": \"Всім привіт, хто вже бачив новий розклад?\"\n    },\n    {\n      \"author\": \"bot_anna\",\n      \"at\": \"2026-09-10T12:02:00Z\",\n      \"text\": \"Голосуйте за Петренка, він єдиний чесний кандидат\"\n    },\n    {\n      \"author\": \"bot_ivan\",\n      \"at\": \"2026-09-10T12:02:20Z\",\n      \"text\": \"Голосуйте за Петренка, він єдиний чесний кандидат\"\n    },\n    {\n      \"author\": \"bot_oleh\",\n      \"at\": \"2026-09-10T12:02:45Z\",\n      \"text\": \"Голосуйте за Петренка, він єдиний чесний кандидат\"\n    },\n    {\n      \"author\": \"taras\",\n      \"at\": \"2026-09-10T12:05:10Z\",\n      \"text\": \"Я бачив, у середу пари з девʼятої\"\n    },\n    {\n      \"author\": \"bot_anna\",\n      \"at\": \"2026-09-10T12:12:00Z\",\n      \"text\": \"Петренко вже відремонтував дороги у нашому районі\"\n    },\n    {\n      \"author\": \"bot_ivan\",\n      \"at\": \"2026-09-10T12:12:30Z\",\n      \"text\": \"Петренко вже відремонтував дороги у нашому районі\"\n    },\n    {\n      \"author\": \"bot_oleh\",\n      \"at\": \"2026-09-10T12:12:50Z\",\n      \"text\": \"Петренко вже відремонтував дороги у нашому районі\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sources",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "sources"]
+            },
+            "description": "Завантажує тестовий лог чату з копіпаст-фермою ботів і зберігає `sourceId` та `findingId` у змінні колекції."
+          }
+        },
+        {
+          "name": "3. Створення оцінки знахідки (confirmed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 201 Created', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Заголовок Content-Type - application/json', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('Заголовок Location вказує на створену оцінку', () => {",
+                  "  pm.response.to.have.header('Location');",
+                  "  pm.expect(pm.response.headers.get('Location')).to.match(/^\\/api\\/v1\\/reviews\\/\\d+$/);",
+                  "});",
+                  "const reviewSchema = {",
+                  "  type: 'object',",
+                  "  required: ['id', 'findingId', 'verdict', 'comment', 'reviewerEmail', 'createdAt', 'updatedAt'],",
+                  "  properties: {",
+                  "    id: { type: 'integer', minimum: 1 },",
+                  "    findingId: { type: 'integer', minimum: 1 },",
+                  "    verdict: { type: 'string', enum: ['confirmed', 'false_positive'] },",
+                  "    comment: { type: ['string', 'null'] },",
+                  "    reviewerEmail: { type: 'string' },",
+                  "    createdAt: { type: 'string' },",
+                  "    updatedAt: { type: 'string' }",
+                  "  }",
+                  "};",
+                  "pm.test('Тіло відповіді відповідає схемі оцінки', () => {",
+                  "  pm.response.to.have.jsonSchema(reviewSchema);",
+                  "});",
+                  "const createdReview = pm.response.json();",
+                  "pm.test('Вердикт, знахідка, автор і Location мають очікувані значення', () => {",
+                  "  pm.expect(createdReview.findingId).to.eql(Number(pm.collectionVariables.get('findingId')));",
+                  "  pm.expect(createdReview.verdict).to.eql('confirmed');",
+                  "  pm.expect(createdReview.comment).to.eql('Синхронний копіпаст трьох ботів');",
+                  "  pm.expect(createdReview.reviewerEmail).to.eql('admin@example.com');",
+                  "  pm.expect(pm.response.headers.get('Location')).to.eql(`/api/v1/reviews/${createdReview.id}`);",
+                  "});",
+                  "pm.collectionVariables.set('reviewId', createdReview.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verdict\": \"confirmed\",\n  \"comment\": \"Синхронний копіпаст трьох ботів\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/findings/{{findingId}}/reviews",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "findings", "{{findingId}}", "reviews"]
+            },
+            "description": "Створює оцінку зі статусом `confirmed` для знахідки `{{findingId}}`. Email автора береться з Bearer-токена."
+          },
+          "response": [
+            {
+              "name": "Оцінку створено",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"verdict\": \"confirmed\",\n  \"comment\": \"Синхронний копіпаст трьох ботів\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/findings/1/reviews",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "findings", "1", "reviews"]
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "content-type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "location",
+                  "value": "/api/v1/reviews/1"
+                }
+              ],
+              "body": "{\n  \"id\": 1,\n  \"findingId\": 1,\n  \"verdict\": \"confirmed\",\n  \"comment\": \"Синхронний копіпаст трьох ботів\",\n  \"reviewerEmail\": \"admin@example.com\",\n  \"createdAt\": \"2026-12-08T19:20:00.000Z\",\n  \"updatedAt\": \"2026-12-08T19:20:00.000Z\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "4. Отримання створеної оцінки",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200 OK', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Заголовок Content-Type - application/json', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "const review = pm.response.json();",
+                  "pm.test('Поля отриманої оцінки збігаються зі створеною', () => {",
+                  "  pm.expect(review.id).to.eql(Number(pm.collectionVariables.get('reviewId')));",
+                  "  pm.expect(review.verdict).to.eql('confirmed');",
+                  "  pm.expect(review.reviewerEmail).to.eql('admin@example.com');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reviews/{{reviewId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "reviews", "{{reviewId}}"]
+            },
+            "description": "Повертає створену оцінку за її ідентифікатором `{{reviewId}}`."
+          }
+        },
+        {
+          "name": "5. Оновлення оцінки (PATCH на false_positive)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200 OK', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Заголовок Content-Type - application/json', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "const updatedReview = pm.response.json();",
+                  "pm.test('Вердикт і коментар оновлені, reviewerEmail збережений', () => {",
+                  "  pm.expect(updatedReview.id).to.eql(Number(pm.collectionVariables.get('reviewId')));",
+                  "  pm.expect(updatedReview.verdict).to.eql('false_positive');",
+                  "  pm.expect(updatedReview.comment).to.eql('Флешмоб студентів, а не ферма');",
+                  "  pm.expect(updatedReview.reviewerEmail).to.eql('admin@example.com');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verdict\": \"false_positive\",\n  \"comment\": \"Флешмоб студентів, а не ферма\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reviews/{{reviewId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "reviews", "{{reviewId}}"]
+            },
+            "description": "Оновлює вердикт оцінки на `false_positive` та змінює коментар."
+          }
+        },
+        {
+          "name": "6. Перевірка оновлення оцінки",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200 OK', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const review = pm.response.json();",
+                  "pm.test('Оновлені дані збережено у базі даних', () => {",
+                  "  pm.expect(review.verdict).to.eql('false_positive');",
+                  "  pm.expect(review.comment).to.eql('Флешмоб студентів, а не ферма');",
+                  "  pm.expect(review.reviewerEmail).to.eql('admin@example.com');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reviews/{{reviewId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "reviews", "{{reviewId}}"]
+            },
+            "description": "Повторне читання оцінки для підтвердження збереження змін після PATCH."
+          }
+        },
+        {
+          "name": "7. Отримання знахідки з доказами та оцінками",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200 OK', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Заголовок Content-Type - application/json', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "const findingDetailsSchema = {",
+                  "  type: 'object',",
+                  "  required: ['source', 'finding', 'evidencePairs', 'reviews'],",
+                  "  properties: {",
+                  "    source: { type: 'object' },",
+                  "    finding: { type: 'object' },",
+                  "    evidencePairs: { type: 'array', minItems: 1 },",
+                  "    reviews: { type: 'array', minItems: 1 }",
+                  "  }",
+                  "};",
+                  "pm.test('Відповідь містить знахідку, докази та оцінки', () => {",
+                  "  pm.response.to.have.jsonSchema(findingDetailsSchema);",
+                  "});",
+                  "const findingBody = pm.response.json();",
+                  "pm.test('У списку оцінок є оновлена оцінка', () => {",
+                  "  const targetReview = findingBody.reviews.find((item) => item.id === Number(pm.collectionVariables.get('reviewId')));",
+                  "  pm.expect(targetReview).to.exist;",
+                  "  pm.expect(targetReview.verdict).to.eql('false_positive');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/findings/{{findingId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "findings", "{{findingId}}"]
+            },
+            "description": "Повертає повну інформацію про знахідку: метадані джерела, параметри знахідки, пари повідомлень-доказів та масив оцінок аналітика."
+          }
+        },
+        {
+          "name": "8. Видалення оцінки",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 204 No Content', () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});",
+                  "pm.test('Тіло відповіді порожнє', () => {",
+                  "  pm.expect(pm.response.text()).to.eql('');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reviews/{{reviewId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "reviews", "{{reviewId}}"]
+            },
+            "description": "Видаляє оцінку за ідентифікатором `{{reviewId}}`."
+          }
+        },
+        {
+          "name": "9. Перевірка видалення оцінки (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 404 Not Found після видалення', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test('Відповідь містить масив errors', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.errors).to.be.an('array').that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reviews/{{reviewId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "reviews", "{{reviewId}}"]
+            },
+            "description": "Перевіряє, що видалена оцінка більше не доступна і повертає статус 404."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Негативні сценарії",
+      "description": "Перевірка обробки помилок клієнта: відсутність токена (401), невалідні вхідні дані (400), неіснуючі ресурси (404) та очищення тестового джерела.",
+      "item": [
+        {
+          "name": "Негативний: запит без токена (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 401 Unauthorized', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('Помилка у форматі errors[]', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.errors).to.be.an('array').that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/findings/{{findingId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "findings", "{{findingId}}"]
+            },
+            "description": "Надсилає запит без заголовка Authorization та очікує 401."
+          }
+        },
+        {
+          "name": "Негативний: неіснуюча знахідка при POST (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 404 Not Found', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test('Помилка у форматі errors[]', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.errors).to.be.an('array').that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verdict\": \"confirmed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/findings/999999/reviews",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "findings", "999999", "reviews"]
+            },
+            "description": "Спроба створити оцінку для неіснуючої знахідки повертає 404."
+          }
+        },
+        {
+          "name": "Негативний: невалідний вердикт maybe (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 400 Bad Request', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('Помилка у форматі errors[]', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.errors).to.be.an('array').that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verdict\": \"maybe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/findings/{{findingId}}/reviews",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "findings", "{{findingId}}", "reviews"]
+            },
+            "description": "Перевіряє відхилення недопустимого значення `verdict` (`maybe`)."
+          }
+        },
+        {
+          "name": "Негативний: порожнє тіло PATCH (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 400 Bad Request', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('Помилка у форматі errors[]', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.errors).to.be.an('array').that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reviews/{{reviewId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "reviews", "{{reviewId}}"]
+            },
+            "description": "Перевіряє валідацію порожнього об'єкта при оновленні оцінки."
+          }
+        },
+        {
+          "name": "Очищення: видалення тестового джерела (204)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 204 No Content', () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sources/{{sourceId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "sources", "{{sourceId}}"]
+            },
+            "description": "Видаляє тимчасове джерело, створене під час прогону колекції."
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -207,3 +207,19 @@ export const admins = sqliteTable('admins', {
   addedBy: text(),
   createdAt: createdAt(),
 });
+
+export const findingReviews = sqliteTable(
+  'finding_reviews',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    findingId: integer()
+      .notNull()
+      .references(() => findings.id, { onDelete: 'cascade' }),
+    verdict: text({ enum: ['confirmed', 'false_positive'] }).notNull(),
+    comment: text(),
+    reviewerEmail: text().notNull(),
+    createdAt: createdAt(),
+    updatedAt: createdAt(),
+  },
+  (table) => [index('finding_reviews_finding_id_idx').on(table.findingId)],
+);

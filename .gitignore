@@ -49,3 +49,7 @@ next-env.d.ts
 /playwright-report/
 /blob-report/
 /e2e/.data/
+
+# jmeter
+/jmeter/.data/
+jmeter.log
